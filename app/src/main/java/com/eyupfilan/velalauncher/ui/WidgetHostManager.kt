@@ -1,9 +1,12 @@
 package com.eyupfilan.velalauncher.ui
 
+import android.app.AlertDialog
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -16,11 +19,14 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import com.eyupfilan.velalauncher.R
 import com.eyupfilan.velalauncher.data.SavedWidget
+import com.eyupfilan.velalauncher.data.TurkishIndex
 import com.eyupfilan.velalauncher.data.VelaPrefs
 
 /**
- * Clean AppWidgetHost wrapper rendering real Android widgets inside rounded Fuchsia-style
- * translucent glass frames with long-press height cycling and removal.
+ * Real Android AppWidgetHost with:
+ *  - Built-in reliable widget picker listing all installed providers (works on One UI / MIUI!)
+ *  - Proper bindAppWidgetIdIfAllowed() + ACTION_APPWIDGET_BIND permission grant callback
+ *  - Rounded translucent glass framing, height cycling, and clean removal
  */
 class WidgetHostManager(
     private val context: Context,
@@ -55,6 +61,63 @@ class WidgetHostManager(
         }
     }
 
+    fun bindIfAllowed(appWidgetId: Int, info: AppWidgetProviderInfo): Boolean {
+        return try {
+            appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId, info.provider)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Shows a reliable in-app list of ALL installed home-screen widgets grouped by label.
+     * Avoids OEMs blocking/hiding ACTION_APPWIDGET_PICK for third-party launchers.
+     */
+    fun showInAppPicker(onPicked: (AppWidgetProviderInfo) -> Unit) {
+        val pm: PackageManager = context.packageManager
+        val providers = try {
+            appWidgetManager.installedProviders
+                .filter { (it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0 }
+                .sortedBy {
+                    TurkishIndex.fold(it.loadLabel(pm).orEmpty())
+                }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        if (providers.isEmpty()) {
+            AlertDialog.Builder(context)
+                .setTitle("Widget")
+                .setMessage("Bu cihazda kullanılabilir ana ekran widget'ı bulunamadı.")
+                .setPositiveButton("Tamam", null)
+                .show()
+            return
+        }
+
+        val labels = providers.map { info ->
+            val appName = try {
+                val ai = pm.getApplicationInfo(info.provider.packageName, 0)
+                pm.getApplicationLabel(ai).toString()
+            } catch (_: Exception) {
+                ""
+            }
+            val wLabel = info.loadLabel(pm).orEmpty().ifBlank { "Widget" }
+            if (appName.isNotBlank() && !wLabel.equals(appName, ignoreCase = true)) {
+                "$appName — $wLabel"
+            } else {
+                wLabel
+            }
+        }.toTypedArray()
+
+        AlertDialog.Builder(context)
+            .setTitle("Widget Seç (${providers.size})")
+            .setItems(labels) { _, which ->
+                onPicked(providers[which])
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
     fun addWidget(appWidgetId: Int) {
         val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
         val initialHeightDp = if (info != null && info.minHeight > 0) {
@@ -84,7 +147,7 @@ class WidgetHostManager(
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setTextColor(palette.textTertiary)
-                setPadding(dp(20), dp(28), dp(20), dp(28))
+                setPadding(dp(20), dp(26), dp(20), dp(26))
                 background = GlassDrawableFactory.card(
                     context,
                     Color.argb(68, 16, 22, 34),
@@ -120,13 +183,10 @@ class WidgetHostManager(
                 )
                 clipToOutline = true
                 setPadding(dp(10), dp(10), dp(10), dp(10))
-                val lp = LinearLayout.LayoutParams(
+                layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     dp(item.heightDp)
-                ).apply {
-                    bottomMargin = dp(12)
-                }
-                layoutParams = lp
+                ).apply { bottomMargin = dp(12) }
             }
 
             frame.addView(
@@ -137,7 +197,6 @@ class WidgetHostManager(
                 )
             )
 
-            // Subtle corner drag/options handle so widgets remain interactive while easy to manage
             val manageChip = TextView(context).apply {
                 text = "•••"
                 textSize = 10f
@@ -145,7 +204,7 @@ class WidgetHostManager(
                 setPadding(dp(9), dp(3), dp(9), dp(3))
                 background = GlassDrawableFactory.card(
                     context,
-                    Color.argb(115, 10, 14, 24),
+                    Color.argb(125, 10, 14, 24),
                     palette.glassStroke,
                     12f
                 )
@@ -177,7 +236,7 @@ class WidgetHostManager(
     private fun updateWidgetOptions(hostView: AppWidgetHostView, heightDp: Int) {
         try {
             val opts = Bundle().apply {
-                val widthDp = ((context.resources.displayMetrics.widthPixels / density).toInt() - 60)
+                val widthDp = ((context.resources.displayMetrics.widthPixels / density).toInt() - 56)
                     .coerceAtLeast(180)
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
@@ -222,6 +281,6 @@ class WidgetHostManager(
     }
 
     companion object {
-        private const val HOST_ID = 0x56454C41 // "VELA"
+        private const val HOST_ID = 0x56454C41
     }
 }

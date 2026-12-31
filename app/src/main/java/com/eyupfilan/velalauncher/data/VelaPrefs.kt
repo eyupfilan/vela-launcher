@@ -3,16 +3,6 @@ package com.eyupfilan.velalauncher.data
 import android.content.Context
 import android.content.SharedPreferences
 
-enum class FocalStyle(val id: String) {
-    ICONS("icons"),
-    ICON_LABEL("icon_label"),
-    TEXT("text");
-
-    companion object {
-        fun fromId(id: String?): FocalStyle = entries.firstOrNull { it.id == id } ?: ICONS
-    }
-}
-
 enum class AccentMode(val id: String) {
     AUTO("auto"),
     ICE("ice"),
@@ -31,7 +21,7 @@ data class SavedWidget(
 )
 
 /**
- * Zero-overhead SharedPreferences wrapper for Vela Launcher settings and layout state.
+ * Lightweight persisted preferences for Vela v2.0 Living Bento Spaces.
  */
 class VelaPrefs(context: Context) {
 
@@ -60,17 +50,9 @@ class VelaPrefs(context: Context) {
             prefs.edit().putString(KEY_HIDDEN, value.joinToString("|")).apply()
         }
 
-    var focalStyle: FocalStyle
-        get() = FocalStyle.fromId(prefs.getString(KEY_FOCAL_STYLE, FocalStyle.ICONS.id))
-        set(value) = prefs.edit().putString(KEY_FOCAL_STYLE, value.id).apply()
-
     var accentMode: AccentMode
         get() = AccentMode.fromId(prefs.getString(KEY_ACCENT_MODE, AccentMode.AUTO.id))
         set(value) = prefs.edit().putString(KEY_ACCENT_MODE, value.id).apply()
-
-    var isEdgeLeft: Boolean
-        get() = prefs.getBoolean(KEY_EDGE_LEFT, false)
-        set(value) = prefs.edit().putBoolean(KEY_EDGE_LEFT, value).apply()
 
     var showSmartStrip: Boolean
         get() = prefs.getBoolean(KEY_SMART_STRIP, true)
@@ -97,13 +79,11 @@ class VelaPrefs(context: Context) {
         }
 
     companion object {
-        private const val PREFS_NAME = "vela_v1_prefs"
+        private const val PREFS_NAME = "vela_v2_prefs"
         private const val KEY_SEEDED = "seeded_focal"
-        private const val KEY_FOCAL = "focal_keys"
+        private const val KEY_FOCAL = "bento_keys"
         private const val KEY_HIDDEN = "hidden_keys"
-        private const val KEY_FOCAL_STYLE = "focal_style"
         private const val KEY_ACCENT_MODE = "accent_mode"
-        private const val KEY_EDGE_LEFT = "edge_left"
         private const val KEY_SMART_STRIP = "smart_strip"
         private const val KEY_BLUR = "enable_blur"
         private const val KEY_WIDGETS = "saved_widgets"

@@ -7,30 +7,31 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
-import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
 import kotlin.math.abs
 
 /**
- * Ultra-smooth 1:1 finger-tracked horizontal canvas connecting:
- *   Page 0 = Modules & Real Widgets (swipe right from home)
- *   Page 1 = Breathing Home Canvas (default resting surface)
+ * Physically accurate 1:1 finger-tracked 3-Space horizontal workspace pager:
+ *   0 = Widget Alanı (swipe RIGHT from home)
+ *   1 = Ana Alan / Living Bento (default)
+ *   2 = Çalışma Alanı / Uygulama Kümeleri (swipe LEFT from home)
  *
- * Uses spring physics with velocity hand-off, depth scaling, and parallax callbacks
- * for flagship 120Hz fluidity — zero ViewPager2 overhead.
+ * Drag right (deltaX > 0) -> content follows finger right -> pagePos decreases toward 0.
+ * Drag left  (deltaX < 0) -> content follows finger left  -> pagePos increases toward 2.
  */
-class HorizontalCanvas(
+class SpacesPager(
     context: Context,
-    private val onProgressChanged: (pageProgress: Float) -> Unit, // 0 = Modules, 1 = Home
-    private val onVerticalGesture: (deltaY: Float, velocityY: Float) -> Unit
+    private val onPositionChanged: (pagePos: Float) -> Unit,
+    private val onSwipeDownHome: () -> Unit
 ) : ViewGroup(context) {
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val minFlingVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 3.5f
+    private val minFlingVelocity = ViewConfiguration.get(context).scaledMinimumFlingVelocity * 3.0f
 
-    private var currentPage = 1 // Start on Home (page 1)
-    private var progress = 1f   // 0f = Modules, 1f = Home
+    private var currentPage = 1
+    private var pagePos = 1f
 
     private var downX = 0f
     private var downY = 0f
@@ -38,80 +39,71 @@ class HorizontalCanvas(
     private var dragMode = DragMode.NONE
     private var velocityTracker: VelocityTracker? = null
     private var settleAnim: SpringAnimation? = null
+    private var locked = false
 
-    private var isInteractionLocked = false
+    private enum class DragMode { NONE, HORIZONTAL, VERTICAL_DOWN }
 
-    private enum class DragMode { NONE, HORIZONTAL, VERTICAL }
-
-    fun setLocked(locked: Boolean) {
-        isInteractionLocked = locked
+    fun setLocked(isLocked: Boolean) {
+        locked = isLocked
     }
 
     fun getCurrentPage(): Int = currentPage
 
     fun snapToPage(page: Int, animated: Boolean = true) {
-        val target = page.coerceIn(0, 1)
+        val maxPage = (childCount - 1).coerceAtLeast(0)
+        val target = page.coerceIn(0, maxPage)
         currentPage = target
-        val targetProgress = target.toFloat()
         if (!animated) {
             settleAnim?.cancel()
-            setProgress(targetProgress)
+            setPosition(target.toFloat())
             return
         }
-        animateTo(targetProgress, 0f)
+        animateTo(target.toFloat(), 0f)
     }
 
-    private fun setProgress(value: Float) {
-        progress = value.coerceIn(-0.18f, 1.18f)
+    private fun setPosition(value: Float) {
+        val maxPage = (childCount - 1).coerceAtLeast(0).toFloat()
+        pagePos = value.coerceIn(-0.22f, maxPage + 0.22f)
         applyTransforms()
-        onProgressChanged(progress.coerceIn(0f, 1f))
+        onPositionChanged(pagePos.coerceIn(0f, maxPage))
     }
 
     private fun applyTransforms() {
-        if (childCount < 2 || width == 0) return
-        val modulesView = getChildAt(0)
-        val homeView = getChildAt(1)
         val w = width.toFloat()
-
-        // Modules slides in from left with subtle zoom depth
-        modulesView.translationX = -progress * w
-        val modScale = 0.94f + (1f - progress.coerceIn(0f, 1f)) * 0.06f
-        modulesView.scaleX = modScale
-        modulesView.scaleY = modScale
-        modulesView.alpha = (1f - progress.coerceIn(0f, 1f) * 0.85f).coerceIn(0f, 1f)
-
-        // Home gently recedes and scales down as Modules enters
-        homeView.translationX = (1f - progress) * w * 0.45f
-        val homeScale = 0.90f + progress.coerceIn(0f, 1f) * 0.10f
-        homeView.scaleX = homeScale
-        homeView.scaleY = homeScale
-        homeView.alpha = (0.18f + progress.coerceIn(0f, 1f) * 0.82f).coerceIn(0f, 1f)
-
-        // Avoid redundant GPU work on hidden page
-        modulesView.visibility = if (progress > 0.995f) View.INVISIBLE else View.VISIBLE
-        homeView.visibility = if (progress < 0.005f) View.INVISIBLE else View.VISIBLE
+        if (w <= 0f) return
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val offset = i - pagePos
+            val absOff = abs(offset).coerceIn(0f, 1.5f)
+            // Exact physical follow: page to the left sits at -w, page to the right sits at +w
+            child.translationX = offset * w
+            val scale = (1f - absOff * 0.055f).coerceIn(0.92f, 1f)
+            child.scaleX = scale
+            child.scaleY = scale
+            child.alpha = (1f - absOff * 0.55f).coerceIn(0f, 1f)
+            child.visibility = if (abs(offset) >= 1.04f) View.INVISIBLE else View.VISIBLE
+        }
     }
 
-    private fun animateTo(target: Float, initialVelocityProgressPerSec: Float) {
+    private fun animateTo(target: Float, startVelocityPagesPerSec: Float) {
         settleAnim?.cancel()
-        val anim = SpringAnimation(this, object : androidx.dynamicanimation.animation.FloatPropertyCompat<HorizontalCanvas>("pageProgress") {
-            override fun getValue(targetView: HorizontalCanvas): Float = targetView.progress
-            override fun setValue(targetView: HorizontalCanvas, value: Float) = targetView.setProgress(value)
-        }, target).apply {
+        val prop = object : FloatPropertyCompat<SpacesPager>("pagePos") {
+            override fun getValue(targetView: SpacesPager): Float = targetView.pagePos
+            override fun setValue(targetView: SpacesPager, value: Float) = targetView.setPosition(value)
+        }
+        settleAnim = SpringAnimation(this, prop, target).apply {
             spring = SpringForce(target).apply {
                 stiffness = 380f
                 dampingRatio = 0.86f
             }
             setMinimumVisibleChange(0.001f)
-            setStartVelocity(initialVelocityProgressPerSec)
+            setStartVelocity(startVelocityPagesPerSec)
+            start()
         }
-        settleAnim = anim
-        anim.start()
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        if (isInteractionLocked) return false
-
+        if (locked) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 settleAnim?.cancel()
@@ -123,23 +115,20 @@ class HorizontalCanvas(
                 velocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
                 return false
             }
-
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(ev)
                 val dx = ev.x - downX
                 val dy = ev.y - downY
                 if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.25f) {
-                    // Only intercept horizontal drags inside the canvas bounds
                     dragMode = DragMode.HORIZONTAL
                     lastX = ev.x
                     return true
                 }
-                if (currentPage == 1 && abs(dy) > touchSlop * 2.2f && abs(dy) > abs(dx) * 1.6f) {
-                    dragMode = DragMode.VERTICAL
+                if (currentPage == 1 && dy > touchSlop * 2.5f && dy > abs(dx) * 1.8f) {
+                    dragMode = DragMode.VERTICAL_DOWN
                     return true
                 }
             }
-
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 dragMode = DragMode.NONE
                 velocityTracker?.recycle()
@@ -151,8 +140,9 @@ class HorizontalCanvas(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (isInteractionLocked) return false
+        if (locked) return false
         velocityTracker?.addMovement(ev)
+        val maxPage = (childCount - 1).coerceAtLeast(0)
 
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -161,7 +151,6 @@ class HorizontalCanvas(
                 lastX = ev.x
                 return true
             }
-
             MotionEvent.ACTION_MOVE -> {
                 if (dragMode == DragMode.NONE) {
                     val dx = ev.x - downX
@@ -169,47 +158,42 @@ class HorizontalCanvas(
                     if (abs(dx) > touchSlop && abs(dx) > abs(dy) * 1.2f) {
                         dragMode = DragMode.HORIZONTAL
                         lastX = ev.x
-                    } else if (currentPage == 1 && abs(dy) > touchSlop * 2.2f && abs(dy) > abs(dx) * 1.5f) {
-                        dragMode = DragMode.VERTICAL
+                    } else if (currentPage == 1 && dy > touchSlop * 2.5f && dy > abs(dx) * 1.8f) {
+                        dragMode = DragMode.VERTICAL_DOWN
                     }
                 }
-
                 if (dragMode == DragMode.HORIZONTAL && width > 0) {
                     val deltaX = ev.x - lastX
                     lastX = ev.x
-                    // Rubber-band resistance at outer bounds
-                    val rawNext = progress + (deltaX / width.toFloat())
-                    val damped = if (rawNext < 0f) rawNext * 0.35f else if (rawNext > 1f) 1f + (rawNext - 1f) * 0.35f else rawNext
-                    setProgress(damped)
-                    return true
+                    // SUBTRACT deltaX so pages physically follow the finger!
+                    val rawNext = pagePos - (deltaX / width.toFloat())
+                    val damped = when {
+                        rawNext < 0f -> rawNext * 0.30f
+                        rawNext > maxPage -> maxPage + (rawNext - maxPage) * 0.30f
+                        else -> rawNext
+                    }
+                    setPosition(damped)
                 }
                 return true
             }
-
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 velocityTracker?.computeCurrentVelocity(1000)
                 val vx = velocityTracker?.xVelocity ?: 0f
-                val vy = velocityTracker?.yVelocity ?: 0f
                 val dy = ev.y - downY
 
-                when (dragMode) {
-                    DragMode.HORIZONTAL -> {
-                        val target = when {
-                            vx > minFlingVelocity -> 1
-                            vx < -minFlingVelocity -> 0
-                            progress >= 0.5f -> 1
-                            else -> 0
-                        }
-                        currentPage = target
-                        val vp = if (width > 0) vx / width.toFloat() else 0f
-                        animateTo(target.toFloat(), vp)
+                if (dragMode == DragMode.HORIZONTAL) {
+                    val target = when {
+                        // Fling RIGHT (vx > 0) -> move to LEFT page (currentPage - 1)
+                        vx > minFlingVelocity -> (currentPage - 1).coerceAtLeast(0)
+                        // Fling LEFT  (vx < 0) -> move to RIGHT page (currentPage + 1)
+                        vx < -minFlingVelocity -> (currentPage + 1).coerceAtMost(maxPage)
+                        else -> kotlin.math.round(pagePos).toInt().coerceIn(0, maxPage)
                     }
-                    DragMode.VERTICAL -> {
-                        if (currentPage == 1 && ev.actionMasked == MotionEvent.ACTION_UP) {
-                            onVerticalGesture(dy, vy)
-                        }
-                    }
-                    DragMode.NONE -> Unit
+                    currentPage = target
+                    val velPagesPerSec = if (width > 0) -vx / width.toFloat() else 0f
+                    animateTo(target.toFloat(), velPagesPerSec)
+                } else if (dragMode == DragMode.VERTICAL_DOWN && ev.actionMasked == MotionEvent.ACTION_UP && dy > touchSlop * 3) {
+                    onSwipeDownHome()
                 }
 
                 dragMode = DragMode.NONE
