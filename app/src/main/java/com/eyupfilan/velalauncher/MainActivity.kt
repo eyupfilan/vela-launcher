@@ -350,7 +350,7 @@ class MainActivity : AppCompatActivity() {
 
         SpringAnimation(binding.drawerLayer, DynamicAnimation.TRANSLATION_Y, 0f).apply {
             spring = SpringForce(0f).apply {
-                stiffness = SpringForce.STIFFNESS_MEDIUM_LOW
+                stiffness = 450f
                 dampingRatio = 0.86f
             }
             start()
