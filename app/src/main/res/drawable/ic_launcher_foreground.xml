@@ -3,10 +3,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Minimal glowing sail/arc emblem for Vela -->
     <path
         android:fillColor="#7BD5F5"
-        android:pathData="M54,28 L76,74 L64,74 L54,50 L44,74 L32,74 Z" />
+        android:pathData="M54,26 C64,38 72,56 72,74 C64,70 59,68 54,68 C49,68 44,70 36,74 C36,56 44,38 54,26 Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,56 L62,74 L46,74 Z" />
+        android:fillAlpha="0.92"
+        android:pathData="M54,36 C59,46 63,56 63,66 C59,64 56,63 54,63 C52,63 49,64 45,66 C45,56 49,46 54,36 Z" />
+    <path
+        android:fillColor="#0B1018"
+        android:fillAlpha="0.25"
+        android:pathData="M54,48 C56,53 57,58 57,63 L51,63 C51,58 52,53 54,48 Z" />
 </vector>
