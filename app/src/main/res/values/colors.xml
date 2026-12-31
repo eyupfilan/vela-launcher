@@ -1,0 +1,13 @@
+<resources>
+    <color name="scrim_top">#55000000</color>
+    <color name="scrim_bottom">#99000000</color>
+    <color name="drawer_backdrop">#EB0B0F17</color>
+    <color name="glass_surface">#26FFFFFF</color>
+    <color name="glass_stroke">#3DFFFFFF</color>
+    <color name="glass_surface_dark">#550F141E</color>
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#B8FFFFFF</color>
+    <color name="text_tertiary">#80FFFFFF</color>
+    <color name="accent">#FF7BD5F5</color>
+    <color name="ic_launcher_bg">#FF0D1420</color>
+</resources>

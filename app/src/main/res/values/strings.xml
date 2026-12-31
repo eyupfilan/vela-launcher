@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Vela</string>
+    <string name="search_hint">Uygulama ara…</string>
+    <string name="swipe_up_hint">Tüm uygulamalar için yukarı kaydır</string>
+    <string name="no_results">Sonuç bulunamadı</string>
+    <string name="battery_format">%%%d</string>
+    <string name="charging">Şarj oluyor</string>
+    <string name="app_info">Uygulama bilgisi</string>
+    <string name="uninstall">Kaldır</string>
+    <string name="pin_to_dock">Dock\'a ekle</string>
+    <string name="unpin_from_dock">Dock\'tan çıkar</string>
+    <string name="default_launcher_prompt">Varsayılan yap</string>
+</resources>
